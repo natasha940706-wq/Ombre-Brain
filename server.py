@@ -103,24 +103,37 @@ async def _merge_or_create(
     valence: float,
     arousal: float,
     name: str = "",
+    no_merge: bool = False,
 ) -> tuple[str, bool]:
     """
     Check if a similar bucket exists for merging; merge if so, create if not.
     Returns (bucket_id_or_name, is_merged).
     检查是否有相似桶可合并，有则合并，无则新建。
     返回 (桶ID或名称, 是否合并)。
+
+    no_merge=True: skip the merge search entirely and always create a new
+    (non-pinned, non-protected) bucket — it won't merge into anything, but
+    still decays and surfaces normally.
+    no_merge=True：跳过合并搜索，永远新建一个普通桶（非钉选/保护）——
+    不会合并进任何桶，但仍正常衰减、正常浮现。
     """
-    try:
-        existing = await bucket_mgr.search(content, limit=1)
-    except Exception as e:
-        logger.warning(f"Search for merge failed, creating new / 合并搜索失败，新建: {e}")
-        existing = []
+    existing = []
+    if not no_merge:
+        try:
+            existing = await bucket_mgr.search(content, limit=1)
+        except Exception as e:
+            logger.warning(f"Search for merge failed, creating new / 合并搜索失败，新建: {e}")
+            existing = []
 
     if existing and existing[0].get("score", 0) > config.get("merge_threshold", 75):
         bucket = existing[0]
-        # --- Never merge into pinned/protected buckets ---
-        # --- 不合并到钉选/保护桶 ---
-        if not (bucket["metadata"].get("pinned") or bucket["metadata"].get("protected")):
+        # --- Never merge into pinned/protected/no_merge buckets ---
+        # --- 不合并到钉选/保护/不合并桶 ---
+        if not (
+            bucket["metadata"].get("pinned")
+            or bucket["metadata"].get("protected")
+            or bucket["metadata"].get("no_merge")
+        ):
             try:
                 merged = await dehydrator.merge(bucket["content"], content)
                 await bucket_mgr.update(
@@ -144,6 +157,7 @@ async def _merge_or_create(
         valence=valence,
         arousal=arousal,
         name=name or None,
+        no_merge=no_merge,
     )
     return bucket_id, False
 
@@ -293,8 +307,9 @@ async def hold(
     tags: str = "",
     importance: int = 5,
     pinned: bool = False,
+    no_merge: bool = False,
 ) -> str:
-    """存储单条记忆,自动打标+合并。tags逗号分隔,importance 1-10。pinned=True创建永久钉选桶。"""
+    """存储单条记忆,自动打标+合并。tags逗号分隔,importance 1-10。pinned=True创建永久钉选桶。no_merge=True单独成桶但不合并、不常驻(适合日记)。"""
     await decay_engine.ensure_started()
 
     # --- Input validation / 输入校验 ---
@@ -347,6 +362,7 @@ async def hold(
         valence=valence,
         arousal=arousal,
         name=suggested_name,
+        no_merge=no_merge,
     )
 
     action = "合并→" if is_merged else "新建→"
