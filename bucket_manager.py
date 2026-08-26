@@ -108,6 +108,7 @@ class BucketManager:
         name: str = None,
         pinned: bool = False,
         protected: bool = False,
+        no_merge: bool = False,
     ) -> str:
         """
         Create a new memory bucket, return bucket ID.
@@ -116,6 +117,12 @@ class BucketManager:
         pinned/protected=True: bucket won't be merged, decayed, or have importance changed.
         Importance is locked to 10 for pinned/protected buckets.
         pinned/protected 桶不参与合并与衰减，importance 强制锁定为 10。
+
+        no_merge=True: bucket never participates in merging (neither as source
+        nor as a merge target) but still decays and surfaces normally like any
+        other dynamic bucket — unlike pinned/protected it is not always shown.
+        no_merge=True：桶永不参与合并（既不会被合并，也不会成为合并目标），
+        但仍正常衰减、正常浮现——不像 pinned/protected 那样每次都会被展示。
         """
         bucket_id = generate_bucket_id()
         bucket_name = sanitize_name(name) if name else bucket_id
@@ -146,6 +153,8 @@ class BucketManager:
             metadata["pinned"] = True
         if protected:
             metadata["protected"] = True
+        if no_merge:
+            metadata["no_merge"] = True
 
         # --- Assemble Markdown file (frontmatter + body) ---
         # --- 组装 Markdown 文件 ---
